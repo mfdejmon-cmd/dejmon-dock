@@ -3,14 +3,14 @@
 <component type="desktop">
   <id>net.launchpad.plank.desktop</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <name>Plank Reloaded</name>
+  <name>Dejmon Dock</name>
   <summary>Still stupidly simple</summary>
   <description>
     <p>
-      Plank Reloaded is a fork of the original Plank project, providing a simple dock for X11 desktop environments. While development began with a focus on Cinnamon, we now actively support multiple desktop environments including MATE and Xfce. Wayland is not supported at this time.
+      Dejmon Dock is based on Plank Reloaded and the original Plank project, providing a simple dock for X11 desktop environments. While development began with a focus on Cinnamon, we now actively support multiple desktop environments including MATE and Xfce. Wayland is not supported at this time.
     </p>
     <p>
-      Like its predecessor, Plank Reloaded aims to be the simplest dock on the planet, providing just what a dock needs and absolutely nothing more. It also remains a library which can be extended to create other dock programs with more advanced features.
+      Dejmon Dock aims to be the simplest dock on the planet, providing just what a dock needs and absolutely nothing more. It also remains a library which can be extended to create other dock programs with more advanced features.
     </p>
   </description>
   <keywords>

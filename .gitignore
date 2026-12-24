@@ -2,3 +2,9 @@
 /.vscode/
 /.claude/
 /.codex/
+
+# Dejmon Dock - generated files
+__pycache__/
+*.pyc
+/dist/
+/Dejmon-Dock-*.zip

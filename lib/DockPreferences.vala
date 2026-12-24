@@ -94,7 +94,14 @@ namespace Plank {
     public Gtk.Align ItemsAlignment { get; set; }
 
     [Description (nick = "lock-items", blurb = "Whether to prevent drag'n'drop actions and lock items on the dock.")]
+
     public bool LockItems { get; set; }
+
+    [Description (nick = "group-merge", blurb = "Allow grouping")]
+    public bool GroupMerge { get; set; }
+
+    [Description (nick = "group-merge-ctrl", blurb = "Require Ctrl key for grouping")]
+    public bool GroupMergeCtrl { get; set; }
 
     [Description (nick = "anchor-docklets", blurb = "Whether to anchor docklets to the edge of the dock.")]
     public bool AnchorDocklets { get; set; }
@@ -113,6 +120,9 @@ namespace Plank {
 
     [Description (nick = "show-dock-item", blurb = "Whether to show the item for the dock itself.")]
     public bool ShowDockItem { get; set; }
+
+    [Description (nick = "dock-item-first", blurb = "Place the main dock icon first.")]
+    public bool DockItemFirst { get; set; }
 
     [Description (nick = "zoom-enabled", blurb = "Whether the dock will zoom when hovered.")]
     public bool ZoomEnabled { get; set; }

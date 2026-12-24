@@ -2,7 +2,7 @@ project(
   'plank-reloaded',
   'c',
   'vala',
-  version: '0.11.179',
+  version: '1.0.0',
   meson_version: '>= 0.59.0',
   license: 'GPL3',
 )
@@ -40,7 +40,7 @@ plank_version = meson.project_version()
 if not production_release and git.found()
   git_version = run_command(git, 'describe', '--tags', check: false).stdout().strip()
   if git_version != ''
-    plank_version = git_version.split('-')[0]
+    plank_version = meson.project_version()
   endif
 endif
 
@@ -72,7 +72,7 @@ conf = configuration_data()
 conf.set_quoted('PACKAGE', meson.project_name())
 conf.set_quoted('PACKAGE_BUGREPORT', 'https://github.com/zquestz/plank-reloaded/issues')
 conf.set_quoted('PACKAGE_NAME', meson.project_name())
-conf.set_quoted('PACKAGE_STRING', 'Plank Reloaded')
+conf.set_quoted('PACKAGE_STRING', 'Dejmon Dock')
 conf.set_quoted('PACKAGE_TARNAME', meson.project_name())
 conf.set_quoted('PACKAGE_URL', 'https://github.com/zquestz/plank-reloaded')
 conf.set_quoted('PACKAGE_VERSION', plank_version)
@@ -80,7 +80,7 @@ conf.set_quoted('DATADIR', data_dir)
 conf.set_quoted('PKGDATADIR', pkgdata_dir)
 conf.set_quoted('PKGLIBDIR', pkglib_dir)
 conf.set_quoted('DOCKLETSDIR', docklets_dir)
-conf.set_quoted('RELEASE_NAME', 'Still stupidly simple.')
+conf.set_quoted('RELEASE_NAME', 'Dejmon Software Development')
 conf.set_quoted('VERSION', plank_version)
 conf.set_quoted('VERSION_INFO', (production_release ? 'Release' : 'Development'))
 conf.set_quoted('BUILD_VERSION', plank_version)

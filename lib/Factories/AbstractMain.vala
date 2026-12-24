@@ -188,7 +188,7 @@ namespace Plank {
 #endif
       Environment.set_prgname (exec_name);
 
-      Intl.bindtextdomain (Build.GETTEXT_PACKAGE, Build.DATADIR + "/locale");
+      Intl.bindtextdomain (Build.GETTEXT_PACKAGE, Environment.get_variable ("DEJMON_LOCALEDIR") ?? (Build.DATADIR + "/locale"));
       Intl.bind_textdomain_codeset (Build.GETTEXT_PACKAGE, "UTF-8");
 
       add_main_option_entries (options);
@@ -392,6 +392,21 @@ namespace Plank {
       });
       add_action (action);
 
+
+      var picker_action = new SimpleAction ("application-picker", null);
+      picker_action.activate.connect (() => show_application_picker (primary_dock));
+      add_action (picker_action);
+
+      var groups_action = new SimpleAction ("group-manager", null);
+      groups_action.activate.connect (() => show_group_manager (primary_dock));
+      add_action (groups_action);
+
+      action = new SimpleAction ("docklet-manager", null);
+      action.activate.connect (() => {
+        show_docklet_manager (primary_dock);
+      });
+      add_action (action);
+
       action = new SimpleAction ("about", null);
       action.activate.connect (() => {
         show_about ();
@@ -428,12 +443,12 @@ namespace Plank {
       about_dlg.gravity = Gdk.Gravity.CENTER;
       about_dlg.set_transient_for (primary_dock.window);
 
-      about_dlg.set_program_name (exec_name);
+      about_dlg.set_program_name (program_name);
       about_dlg.set_version ("%s\n%s".printf (build_version, build_version_info));
       about_dlg.set_logo_icon_name (app_icon);
 
-      about_dlg.set_comments ("%s. %s".printf (program_name, build_release_name));
-      about_dlg.set_copyright ("Copyright © %s %s Developers".printf (app_copyright, program_name));
+      about_dlg.set_comments ("Dejmon Software Development\nBased on Plank Reloaded");
+      about_dlg.set_copyright ("© 2026 Miroslav Fotyi – Dejmon\n© 2011–2026 Plank and Plank Reloaded Developers");
       about_dlg.set_website (main_url);
       about_dlg.set_website_label ("Website");
 
@@ -1168,6 +1183,566 @@ please read https://www.gnu.org/licenses/why-not-lgpl.html.""");
      *
      * @param controller the dock to show preferences for
      */
+
+
+    void show_group_manager (DockController controller) {
+      var provider = controller.default_provider as ApplicationDockItemProvider;
+      if (provider == null)
+        return;
+
+      var root = File.new_for_path (Path.build_filename (
+        Environment.get_user_config_dir (), "dejmon-dock", "groups"));
+
+      try {
+        if (!root.query_exists ())
+          root.make_directory_with_parents ();
+      } catch (Error e) {
+        warning ("%s", e.message);
+        return;
+      }
+
+      var dialog = new Gtk.Window ();
+      dialog.title = _("Group Manager");
+      dialog.set_icon_name ("folder");
+      dialog.set_default_size (620, 420);
+      dialog.set_position (Gtk.WindowPosition.CENTER);
+      dialog.border_width = 12;
+
+      var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 10);
+      dialog.add (content);
+
+      var heading = new Gtk.Label (_("Application groups"));
+      heading.set_xalign (0);
+      content.pack_start (heading, false, false, 4);
+
+      var scroll = new Gtk.ScrolledWindow (null, null);
+      content.pack_start (scroll, true, true, 0);
+
+      var list = new Gtk.ListBox ();
+      list.selection_mode = Gtk.SelectionMode.NONE;
+      scroll.add (list);
+
+      try {
+        var entries = root.enumerate_children (
+          "standard::name,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+
+        FileInfo? entry;
+
+        while ((entry = entries.next_file ()) != null) {
+          if (entry.get_file_type () != FileType.DIRECTORY)
+            continue;
+
+          var group = root.get_child (entry.get_name ());
+          var uri = group.get_uri ();
+
+          var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+          row.border_width = 8;
+
+          var image = new Gtk.Image.from_icon_name (
+            "folder", Gtk.IconSize.DIALOG);
+          row.pack_start (image, false, false, 0);
+
+          var name = new Gtk.Label (entry.get_name ());
+          name.set_xalign (0);
+          row.pack_start (name, true, true, 0);
+
+          var open = new Gtk.Button.with_label (_("Open group"));
+          open.clicked.connect (() => {
+            System.get_default ().open (group);
+          });
+          row.pack_start (open, false, false, 0);
+
+          var edit = new Gtk.Button.with_label (_("Edit group"));
+          edit.clicked.connect (() => {
+            show_application_picker (controller, group);
+          });
+          row.pack_start (edit, false, false, 0);
+
+          var add = new Gtk.Button.with_label (_("Add to dock"));
+          GLib.SourceFunc update_group = () => {
+            add.label = provider.item_exists_for_uri (uri)
+              ? _("Remove from dock") : _("Add to dock");
+            return false;
+          };
+
+          add.clicked.connect (() => {
+            var item = provider.item_for_uri (uri);
+            if (item != null)
+              item.delete ();
+            else
+              provider.add_item_with_uri (uri);
+
+            update_group ();
+          });
+
+          update_group ();
+          row.pack_start (add, false, false, 0);
+
+          list.add (row);
+        }
+      } catch (Error e) {
+        warning ("%s", e.message);
+      }
+
+      var buttons = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+      content.pack_end (buttons, false, false, 0);
+
+      var create = new Gtk.Button.with_label (_("Create group"));
+      create.clicked.connect (() => {
+        var prompt = new Gtk.Dialog.with_buttons (
+          _("Create group"), dialog, Gtk.DialogFlags.MODAL,
+          _("Cancel"), Gtk.ResponseType.CANCEL,
+          _("Create"), Gtk.ResponseType.OK);
+
+        var area = prompt.get_content_area ();
+        area.border_width = 12;
+        area.spacing = 8;
+
+        var entry = new Gtk.Entry ();
+        entry.placeholder_text = _("Group name");
+        area.pack_start (entry, false, false, 0);
+
+        prompt.show_all ();
+
+        if (prompt.run () == Gtk.ResponseType.OK) {
+          var name = entry.text.strip ();
+
+          if (name != "" && name != "." && name != ".."
+              && !name.contains ("/")) {
+            try {
+              root.get_child (name).make_directory ();
+              prompt.destroy ();
+              dialog.destroy ();
+              show_group_manager (controller);
+              return;
+            } catch (Error e) {
+              var error_dialog = new Gtk.MessageDialog (
+                prompt, Gtk.DialogFlags.MODAL,
+                Gtk.MessageType.ERROR, Gtk.ButtonsType.OK,
+                "%s", e.message);
+              error_dialog.run ();
+              error_dialog.destroy ();
+            }
+          }
+        }
+
+        prompt.destroy ();
+      });
+
+      buttons.pack_start (create, false, false, 0);
+
+      var close = new Gtk.Button.with_label (_("Close"));
+      close.clicked.connect (() => dialog.destroy ());
+      buttons.pack_end (close, false, false, 0);
+
+      dialog.show_all ();
+    }
+
+    void show_application_picker (DockController controller,
+        File? group = null) {
+      var provider = controller.default_provider as ApplicationDockItemProvider;
+      if (provider == null)
+        return;
+
+      var dialog = new Gtk.Window ();
+      dialog.title = group == null
+        ? _("Add application")
+        : "%s: %s".printf (_("Edit group"), group.get_basename ());
+      dialog.set_icon_name ("application-x-executable");
+      dialog.set_default_size (650, 560);
+      dialog.set_transient_for (controller.window);
+      dialog.set_position (Gtk.WindowPosition.CENTER);
+      dialog.border_width = 12;
+
+      var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 10);
+      dialog.add (content);
+
+      var search = new Gtk.SearchEntry ();
+      search.placeholder_text = _("Search applications");
+      content.pack_start (search, false, false, 0);
+
+      var scroll = new Gtk.ScrolledWindow (null, null);
+      content.pack_start (scroll, true, true, 0);
+
+      var list = new Gtk.ListBox ();
+      list.selection_mode = Gtk.SelectionMode.NONE;
+      scroll.add (list);
+
+      var apps = new Gee.ArrayList<AppInfo> ();
+      foreach (var app in AppInfo.get_all ()) {
+        if (app.should_show () && app is DesktopAppInfo)
+          apps.add (app);
+      }
+
+      var known = new Gee.HashSet<string> ();
+
+      foreach (var app in apps) {
+        var desktop = app as DesktopAppInfo;
+        if (desktop != null && desktop.get_filename () != null)
+          known.add (desktop.get_filename ());
+      }
+
+      var desktop_dir = Environment.get_user_special_dir (
+        UserDirectory.DESKTOP);
+
+      if (desktop_dir != null) {
+        try {
+          var directory = Dir.open (desktop_dir);
+          string? filename;
+
+          while ((filename = directory.read_name ()) != null) {
+            if (!filename.has_suffix (".desktop"))
+              continue;
+
+            var path = Path.build_filename (desktop_dir, filename);
+
+            if (known.contains (path))
+              continue;
+
+            var info = new DesktopAppInfo.from_filename (path);
+
+            if (info != null) {
+              apps.add (info);
+              known.add (path);
+            }
+          }
+        } catch (FileError e) {
+          warning ("%s", e.message);
+        }
+      }
+
+      try {
+        var files = provider.LaunchersDir.enumerate_children (
+          "standard::name", FileQueryInfoFlags.NONE);
+
+        FileInfo? entry;
+
+        while ((entry = files.next_file ()) != null) {
+          if (!entry.get_name ().has_suffix (".dockitem"))
+            continue;
+
+          try {
+            var key = new KeyFile ();
+            key.load_from_file (
+              provider.LaunchersDir.get_child (
+                entry.get_name ()).get_path (),
+              KeyFileFlags.NONE);
+
+            var launcher = key.get_string (
+              "PlankDockItemPreferences", "Launcher");
+
+            if (!launcher.has_prefix ("file://"))
+              continue;
+
+            var path = File.new_for_uri (launcher).get_path ();
+
+            if (path == null || !path.has_suffix (".desktop")
+                || known.contains (path))
+              continue;
+
+            var info = new DesktopAppInfo.from_filename (path);
+
+            if (info != null) {
+              apps.add (info);
+              known.add (path);
+            }
+          } catch (Error e) {
+            warning ("%s", e.message);
+          }
+        }
+      } catch (Error e) {
+        warning ("%s", e.message);
+      }
+
+      if (group != null) {
+        try {
+          var entries = group.enumerate_children (
+            "standard::name", FileQueryInfoFlags.NONE);
+          FileInfo? entry;
+
+          while ((entry = entries.next_file ()) != null) {
+            var path = group.get_child (entry.get_name ()).get_path ();
+
+            if (path == null || !path.has_suffix (".desktop"))
+              continue;
+
+            bool found = false;
+            foreach (var app in apps) {
+              var desktop = app as DesktopAppInfo;
+              if (desktop != null &&
+                  Path.get_basename (desktop.get_filename ()) ==
+                  entry.get_name ()) {
+                found = true;
+                break;
+              }
+            }
+
+            if (!found) {
+              var info = new DesktopAppInfo.from_filename (path);
+              if (info != null)
+                apps.add (info);
+            }
+          }
+        } catch (Error e) {
+          warning ("%s", e.message);
+        }
+      }
+
+      apps.sort ((a, b) => a.get_display_name ().collate (b.get_display_name ()));
+
+      foreach (var app in apps) {
+        var desktop = app as DesktopAppInfo;
+        var filename = desktop.get_filename ();
+        if (filename == null)
+          continue;
+
+        var uri = File.new_for_path (filename).get_uri ();
+        var row = new Gtk.ListBoxRow ();
+        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+        box.border_width = 6;
+        row.add (box);
+
+        var image = new Gtk.Image.from_icon_name (
+          "application-x-executable", Gtk.IconSize.DIALOG);
+
+        var app_icon = app.get_icon ();
+        if (app_icon != null) {
+          var pixbuf = DrawingService.load_icon (app_icon.to_string (), 48, 48);
+          image.set_from_pixbuf (pixbuf);
+        }
+
+        image.set_size_request (48, 48);
+        image.set_valign (Gtk.Align.CENTER);
+        box.set_size_request (-1, 60);
+
+        box.pack_start (image, false, false, 0);
+
+        var name = new Gtk.Label (app.get_display_name ());
+        name.set_xalign (0);
+        box.pack_start (name, true, true, 0);
+
+        var button = new Gtk.Button ();
+        button.set_size_request (160, 36);
+        button.set_valign (Gtk.Align.CENTER);
+
+        GLib.SourceFunc update_state = () => {
+          if (group != null) {
+            var target = group.get_child (Path.get_basename (filename));
+            button.label = target.query_exists ()
+              ? _("Remove from group") : _("Add to group");
+            return false;
+          }
+
+          var item = provider.item_for_uri (uri);
+          bool pinned = item != null && !(item is TransientDockItem);
+          button.label = pinned ? _("Remove from dock") : _("Add to dock");
+          return false;
+        };
+
+        button.clicked.connect (() => {
+          if (group != null) {
+            var target = group.get_child (Path.get_basename (filename));
+
+            try {
+              if (target.query_exists ())
+                target.delete ();
+              else
+                File.new_for_path (filename).copy (
+                  target, FileCopyFlags.NONE);
+            } catch (Error e) {
+              var message = new Gtk.MessageDialog (
+                dialog, Gtk.DialogFlags.MODAL,
+                Gtk.MessageType.ERROR, Gtk.ButtonsType.OK,
+                "%s", e.message);
+              message.run ();
+              message.destroy ();
+            }
+
+            update_state ();
+            return;
+          }
+
+          var item = provider.item_for_uri (uri);
+          var default_provider = provider as DefaultApplicationDockItemProvider;
+
+          if (item != null && default_provider != null)
+            default_provider.pin_item (item);
+          else if (item == null)
+            provider.add_item_with_uri (uri);
+
+          update_state ();
+        });
+
+        update_state ();
+
+        uint refresh_id = Timeout.add (500, () => {
+          update_state ();
+          return true;
+        });
+
+        dialog.destroy.connect (() => {
+          Source.remove (refresh_id);
+        });
+
+        box.pack_end (button, false, false, 0);
+        list.add (row);
+
+        search.search_changed.connect (() => {
+          row.visible = app.get_display_name ().casefold ().contains (
+            search.text.casefold ());
+        });
+      }
+
+      var buttons = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+      content.pack_end (buttons, false, false, 0);
+
+      var custom = new Gtk.Button.with_label (_("Open desktop launcher"));
+      custom.clicked.connect (() => {
+        var chooser = new Gtk.FileChooserDialog (
+          _("Open desktop launcher"), dialog,
+          Gtk.FileChooserAction.OPEN,
+          _("Cancel"), Gtk.ResponseType.CANCEL,
+          _("Open"), Gtk.ResponseType.ACCEPT);
+
+        var filter = new Gtk.FileFilter ();
+        filter.set_name ("Desktop (*.desktop)");
+        filter.add_pattern ("*.desktop");
+        chooser.add_filter (filter);
+
+        if (desktop_dir != null)
+          chooser.set_current_folder (desktop_dir);
+
+        if (chooser.run () == Gtk.ResponseType.ACCEPT) {
+          var file = chooser.get_file ();
+          bool added = false;
+
+          if (file != null) {
+            if (group == null) {
+              added = provider.add_item_with_uri (file.get_uri ());
+            } else {
+              try {
+                file.copy (group.get_child (file.get_basename ()),
+                  FileCopyFlags.NONE);
+                added = true;
+              } catch (Error e) {
+                warning ("%s", e.message);
+              }
+            }
+          }
+
+          if (added) {
+            chooser.destroy ();
+            dialog.destroy ();
+            show_application_picker (controller, group);
+            return;
+          }
+        }
+
+        chooser.destroy ();
+      });
+
+      buttons.pack_start (custom, false, false, 0);
+
+      var close = new Gtk.Button.with_label (_("Close"));
+      close.clicked.connect (() => dialog.destroy ());
+      buttons.pack_end (close, false, false, 0);
+
+      dialog.show_all ();
+    }
+
+    void show_docklet_manager (DockController controller) {
+      var provider = controller.default_provider as ApplicationDockItemProvider;
+      if (provider == null)
+        return;
+
+      var dialog = new Gtk.Window ();
+      dialog.title = _("Docklet Manager");
+      dialog.set_default_size (680, 520);
+      dialog.set_transient_for (controller.window);
+      dialog.set_position (Gtk.WindowPosition.CENTER);
+      dialog.border_width = 12;
+
+      var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 10);
+      dialog.add (content);
+
+      var heading = new Gtk.Label (_("Installed docklets"));
+      heading.set_xalign (0);
+      content.pack_start (heading, false, false, 4);
+
+      var scroll = new Gtk.ScrolledWindow (null, null);
+      content.pack_start (scroll, true, true, 0);
+
+      var list = new Gtk.ListBox ();
+      list.selection_mode = Gtk.SelectionMode.NONE;
+      scroll.add (list);
+
+      var docklets = new Gee.ArrayList<Docklet> ();
+      docklets.add_all (DockletManager.get_default ().list_docklets ());
+      docklets.sort ((a, b) => a.get_name ().collate (b.get_name ()));
+
+      foreach (var docklet in docklets) {
+        var uri = "%s%s".printf (DOCKLET_URI_PREFIX, docklet.get_id ());
+        var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+        row.border_width = 8;
+
+        var pixbuf = DrawingService.load_icon (docklet.get_icon (), 48, 48);
+        var image = new Gtk.Image.from_pixbuf (pixbuf);
+        row.pack_start (image, false, false, 0);
+
+        var labels = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
+        var name = new Gtk.Label (docklet.get_name ());
+        name.set_xalign (0);
+        var description = new Gtk.Label (docklet.get_description ());
+        description.set_xalign (0);
+        description.set_line_wrap (true);
+        labels.pack_start (name, false, false, 0);
+        labels.pack_start (description, false, false, 0);
+        row.pack_start (labels, true, true, 0);
+
+        var add_button = new Gtk.Button.with_label (_("Add to dock"));
+        var remove_button = new Gtk.Button.with_label (_("Remove from dock"));
+
+        add_button.clicked.connect (() => {
+          provider.add_item_with_uri (uri);
+        });
+
+        remove_button.clicked.connect (() => {
+          var item = provider.item_for_uri (uri);
+          if (item != null && item is DockletItem && item.can_be_removed ())
+            item.delete ();
+        });
+
+        GLib.SourceFunc update_buttons = () => {
+          bool present = provider.item_exists_for_uri (uri);
+          add_button.sensitive = docklet.is_supported () &&
+            (!present || uri == "docklet://separator");
+          remove_button.sensitive = present;
+          return false;
+        };
+
+        update_buttons ();
+
+        uint refresh_id = Timeout.add (300, () => {
+          update_buttons ();
+          return true;
+        });
+
+        dialog.destroy.connect (() => {
+          Source.remove (refresh_id);
+        });
+
+        row.pack_start (add_button, false, false, 0);
+        row.pack_start (remove_button, false, false, 0);
+        list.add (row);
+      }
+
+      var close_button = new Gtk.Button.with_label (_("Close"));
+      close_button.clicked.connect (() => dialog.destroy ());
+      content.pack_end (close_button, false, false, 0);
+
+      dialog.show_all ();
+    }
+
     void show_preferences (DockController controller) {
       if (preferences_dlg != null) {
         preferences_dlg.controller = controller;

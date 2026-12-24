@@ -79,6 +79,14 @@ namespace Plank {
       Text = get_display_name (OwnedFile);
 
       if (OwnedFile.query_file_type (0) == FileType.DIRECTORY) {
+        var groups_root = File.new_for_path (Path.build_filename (
+          Environment.get_user_config_dir (), "dejmon-dock", "groups"));
+
+        var parent = OwnedFile.get_parent ();
+
+        if (parent != null && parent.equal (groups_root))
+          Prefs.DirectoryStyle = DirStyle.TILE;
+
         setup_buttons ();
 
         try {
@@ -274,6 +282,189 @@ namespace Plank {
       return get_file_menu_items ();
     }
 
+
+    bool is_managed_group () {
+      var root = File.new_for_path (Path.build_filename (
+        Environment.get_user_config_dir (), "dejmon-dock", "groups"));
+      var parent = OwnedFile.get_parent ();
+
+      return parent != null && parent.equal (root)
+        && OwnedFile.query_file_type (
+          FileQueryInfoFlags.NOFOLLOW_SYMLINKS) == FileType.DIRECTORY;
+    }
+
+    Gee.ArrayList<File> group_launchers () throws Error {
+      var result = new Gee.ArrayList<File> ();
+      var entries = OwnedFile.enumerate_children (
+        "standard::name,standard::type",
+        FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+
+      FileInfo? entry;
+
+      while ((entry = entries.next_file ()) != null) {
+        if (entry.get_file_type () == FileType.REGULAR
+            && entry.get_name ().has_suffix (".desktop"))
+          result.add (OwnedFile.get_child (entry.get_name ()));
+      }
+
+      entries.close ();
+      return result;
+    }
+
+    void split_error (string message) {
+      var dialog = new Gtk.MessageDialog (
+        null, Gtk.DialogFlags.MODAL,
+        Gtk.MessageType.ERROR, Gtk.ButtonsType.OK,
+        "%s", message);
+      dialog.run ();
+      dialog.destroy ();
+    }
+
+    bool extract_launcher (File launcher,
+        bool cleanup_empty = true) {
+      var provider = Container as DefaultApplicationDockItemProvider;
+
+      if (provider == null || provider.Prefs.LockItems
+          || !is_managed_group ())
+        return false;
+
+      var root = File.new_for_path (Path.build_filename (
+        Environment.get_user_config_dir (),
+        "dejmon-dock", "launchers"));
+
+      try {
+        if (!root.query_exists ())
+          root.make_directory_with_parents ();
+
+        var destination = root.get_child (
+          Uuid.string_random () + "-" + launcher.get_basename ());
+
+        launcher.copy (destination, FileCopyFlags.NONE);
+
+        if (!provider.add_item_with_uri (destination.get_uri (), this)) {
+          destination.delete ();
+          split_error (_("Unable to restore application to dock"));
+          return false;
+        }
+
+        launcher.delete ();
+
+        if (cleanup_empty) {
+          try {
+            var entries = OwnedFile.enumerate_children (
+              "standard::name",
+              FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+
+            bool empty = entries.next_file () == null;
+            entries.close ();
+
+            if (empty) {
+              OwnedFile.delete ();
+              this.delete ();
+            }
+          } catch (Error e) {
+            warning ("%s", e.message);
+          }
+        }
+
+        return true;
+
+      } catch (Error e) {
+        split_error (e.message);
+        return false;
+      }
+    }
+
+    void dissolve_group () {
+      if (!is_managed_group ())
+        return;
+
+      var dialog = new Gtk.MessageDialog (
+        null, Gtk.DialogFlags.MODAL,
+        Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO,
+        "%s", _("Restore all applications as separate dock icons?"));
+
+      bool accepted = dialog.run () == Gtk.ResponseType.YES;
+      dialog.destroy ();
+
+      if (!accepted)
+        return;
+
+      try {
+        var launchers = group_launchers ();
+
+        foreach (var launcher in launchers) {
+          if (!extract_launcher (launcher, false))
+            return;
+        }
+
+        // Never recursively delete a group.
+        OwnedFile.delete ();
+        this.delete ();
+
+      } catch (Error e) {
+        split_error (e.message);
+      }
+    }
+
+    void add_group_split_menu (Gee.ArrayList<Gtk.MenuItem> items) {
+      if (!is_managed_group ())
+        return;
+
+      var provider = Container as DefaultApplicationDockItemProvider;
+
+      if (provider == null || provider.Prefs.LockItems)
+        return;
+
+      try {
+        var launchers = group_launchers ();
+        var extract = new Gtk.MenuItem.with_label (
+          _("Extract application from group"));
+
+        var submenu = new Gtk.Menu ();
+
+        foreach (var launcher in launchers) {
+          var path = launcher.get_path ();
+          var app = new DesktopAppInfo.from_filename (path);
+
+          var entry = new Gtk.ImageMenuItem.with_label (
+            app != null ? app.get_display_name () : launcher.get_basename ());
+
+          var icon = app != null ? app.get_icon () : null;
+
+          if (icon != null)
+            entry.set_image (new Gtk.Image.from_gicon (
+              icon, Gtk.IconSize.MENU));
+          else
+            entry.set_image (new Gtk.Image.from_icon_name (
+              "application-x-executable", Gtk.IconSize.MENU));
+
+          entry.set_always_show_image (true);
+
+          entry.activate.connect (() => {
+            extract_launcher (launcher);
+          });
+
+          submenu.append (entry);
+        }
+
+        submenu.show_all ();
+        extract.set_submenu (submenu);
+        extract.sensitive = launchers.size > 0;
+        items.add (extract);
+
+        var dissolve = new Gtk.MenuItem.with_label (
+          _("Dissolve group"));
+
+        dissolve.activate.connect (() => dissolve_group ());
+        items.add (dissolve);
+        items.add (new Gtk.SeparatorMenuItem ());
+
+      } catch (Error e) {
+        warning ("%s", e.message);
+      }
+    }
+
     Gee.ArrayList<Gtk.MenuItem> get_dir_menu_items () {
       var items = new Gee.ArrayList<Gtk.MenuItem> ();
       var sorted_items = create_file_menu_items (OwnedFile);
@@ -283,6 +474,8 @@ namespace Plank {
       }
 
       items.add (new Gtk.SeparatorMenuItem ());
+
+      add_group_split_menu (items);
 
       var view_options_item = new Gtk.MenuItem.with_mnemonic (_("_View Options"));
       view_options_item.activate.connect (() => {

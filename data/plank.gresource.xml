@@ -19,6 +19,7 @@
 -->
 <gresources>
 	<gresource prefix="/net/launchpad/plank">
+    <file>images/dejmon-development-certificate.png</file>
 		<file
       alias="img/application-default-icon.svg"
       compressed="true"
@@ -30,5 +31,14 @@
       preprocess="xml-stripblanks"
     >poof.svg</file>
 		<file compressed="true" preprocess="xml-stripblanks">ui/preferences.ui</file>
-	</gresource>
+	    <file>icons/dejmon/dejmon-dock-1.png</file>
+    <file>icons/dejmon/dejmon-dock-2.png</file>
+    <file>icons/dejmon/dejmon-dock-3.png</file>
+    <file>icons/dejmon/dejmon-dock-4.png</file>
+    <file>icons/dejmon/dejmon-dock-5.png</file>
+    <file>icons/dejmon/dejmon-dock-6.png</file>
+    <file>icons/dejmon/dejmon-dock-7.png</file>
+    <file>icons/dejmon/dejmon-dock-8.png</file>
+  <file>scripts/dejmon-backup.py</file>
+  </gresource>
 </gresources>

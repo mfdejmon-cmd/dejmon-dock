@@ -80,9 +80,48 @@ along with plank.  If not, see <http://www.gnu.org/licenses/>.
     <property name="skip_pager_hint">True</property>
     <property name="gravity">center</property>
     <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="orientation">vertical</property>
+        <child>
       <object class="GtkStack" id="dock_preferences">
         <property name="visible">True</property>
         <property name="can_focus">False</property>
+        <child>
+          <object class="GtkGrid" id="grid_general">
+            <property name="visible">True</property>
+            <property name="valign">start</property>
+            <property name="margin">16</property>
+            <property name="row_spacing">12</property>
+            <property name="column_spacing">12</property>
+            <child>
+              <object class="GtkLabel" id="l_language">
+                <property name="visible">True</property>
+                <property name="halign">start</property>
+                <property name="label" translatable="yes">Application language:</property>
+              </object>
+              <packing>
+                <property name="left_attach">0</property>
+                <property name="top_attach">0</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkComboBoxText" id="cb_language">
+                <property name="visible">True</property>
+                <property name="hexpand">True</property>
+              </object>
+              <packing>
+                <property name="left_attach">1</property>
+                <property name="top_attach">0</property>
+              </packing>
+            </child>
+          </object>
+          <packing>
+            <property name="name">grid_general</property>
+            <property name="title" translatable="yes">General</property>
+            <property name="position">0</property>
+          </packing>
+        </child>
         <child>
           <object class="GtkGrid" id="grid_appearance">
             <property name="visible">True</property>
@@ -94,7 +133,7 @@ along with plank.  If not, see <http://www.gnu.org/licenses/>.
             <property name="margin_bottom">16</property>
             <property name="row_spacing">8</property>
             <property name="column_spacing">12</property>
-            <property name="row_homogeneous">True</property>
+            <property name="row_homogeneous">False</property>
             <child>
               <object class="GtkLabel" id="l_theme">
                 <property name="visible">True</property>
@@ -960,11 +999,59 @@ along with plank.  If not, see <http://www.gnu.org/licenses/>.
                 <property name="top_attach">8</property>
               </packing>
             </child>
-          </object>
+
+            <child>
+              <object class="GtkLabel" id="l_group_merge">
+                <property name="visible">True</property>
+                <property name="halign">end</property>
+                <property name="label" translatable="yes">Allow grouping</property>
+              </object>
+              <packing>
+                <property name="left_attach">2</property>
+                <property name="top_attach">11</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkSwitch" id="sw_group_merge">
+                <property name="visible">True</property>
+                <property name="can_focus">True</property>
+                <property name="halign">start</property>
+                <property name="valign">center</property>
+              </object>
+              <packing>
+                <property name="left_attach">3</property>
+                <property name="top_attach">11</property>
+              </packing>
+            </child>
+
+            <child>
+              <object class="GtkLabel" id="l_group_merge_ctrl">
+                <property name="visible">True</property>
+                <property name="halign">end</property>
+                <property name="label" translatable="yes">Require Ctrl key</property>
+              </object>
+              <packing>
+                <property name="left_attach">2</property>
+                <property name="top_attach">12</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkSwitch" id="sw_group_merge_ctrl">
+                <property name="visible">True</property>
+                <property name="can_focus">True</property>
+                <property name="halign">start</property>
+                <property name="valign">center</property>
+              </object>
+              <packing>
+                <property name="left_attach">3</property>
+                <property name="top_attach">12</property>
+              </packing>
+            </child>
+</object>
           <packing>
             <property name="name">grid_behaviour</property>
             <property name="title" translatable="yes">Behavior</property>
-            <property name="position">1</property>
+            <property name="position">2</property>
           </packing>
         </child>
         <child>
@@ -984,8 +1071,22 @@ along with plank.  If not, see <http://www.gnu.org/licenses/>.
           <packing>
             <property name="name">view_docklets</property>
             <property name="title" translatable="yes">Docklets</property>
-            <property name="position">2</property>
+            <property name="position">3</property>
           </packing>
+        </child>
+      </object>
+        <packing>
+          <property name="expand">True</property>
+          <property name="fill">True</property>
+        </packing>
+        </child>
+        <child>
+          <object class="GtkButton" id="btn_development_certificate">
+            <property name="visible">True</property>
+            <property name="halign">end</property>
+            <property name="margin">12</property>
+            <property name="label" translatable="yes">Development certificate</property>
+          </object>
         </child>
       </object>
     </child>

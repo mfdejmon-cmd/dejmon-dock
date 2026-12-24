@@ -103,6 +103,7 @@ namespace Plank {
 
       prefs.notify["Position"].connect (update_visible_elements);
       prefs.notify["ShowDockItem"].connect (update_show_dock_item);
+      prefs.notify["DockItemFirst"].connect (update_show_dock_item);
 
       dbus_manager = new DBusManager (this);
 
@@ -119,6 +120,7 @@ namespace Plank {
     ~DockController () {
       prefs.notify["Position"].disconnect (update_visible_elements);
       prefs.notify["ShowDockItem"].disconnect (update_show_dock_item);
+      prefs.notify["DockItemFirst"].disconnect (update_show_dock_item);
 
       positions_changed.disconnect (handle_positions_changed);
       states_changed.disconnect (handle_states_changed);
@@ -225,8 +227,17 @@ namespace Plank {
       if (prefs.ShowDockItem) {
         if (dock_itself_item == null)
           dock_itself_item = Factory.item_factory.get_item_for_dock ();
-        if (!internal_elements.contains (dock_itself_item))
-          prepend (dock_itself_item);
+        if (!internal_elements.contains (dock_itself_item)) {
+          if (prefs.DockItemFirst)
+            prepend (dock_itself_item);
+          else
+            add (dock_itself_item);
+        } else if (internal_elements.size > 1) {
+          var target = internal_elements[
+            prefs.DockItemFirst ? 0 : internal_elements.size - 1];
+          if (target != dock_itself_item)
+            move_to (dock_itself_item, target);
+        }
       } else if (dock_itself_item != null) {
         if (internal_elements.contains (dock_itself_item))
           remove (dock_itself_item);

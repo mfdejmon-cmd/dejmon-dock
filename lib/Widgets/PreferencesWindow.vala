@@ -30,6 +30,20 @@ namespace Plank {
     bool refreshing_display_plugs = false;
 
     [GtkChild]
+    unowned Gtk.ComboBoxText cb_language;
+
+    GLib.Settings language_settings;
+
+    [GtkChild]
+    unowned Gtk.Grid grid_general;
+
+    [GtkChild]
+    unowned Gtk.Grid grid_appearance;
+
+    GLib.Settings dock_icon_settings;
+
+
+    [GtkChild]
     unowned Gtk.ComboBoxText cb_theme;
     [GtkChild]
     unowned Gtk.ComboBoxText cb_hidemode;
@@ -89,7 +103,12 @@ namespace Plank {
     [GtkChild]
     unowned Gtk.Switch sw_show_unpinned;
     [GtkChild]
+
     unowned Gtk.Switch sw_lock_items;
+    [GtkChild]
+    unowned Gtk.Switch sw_group_merge;
+    [GtkChild]
+    unowned Gtk.Switch sw_group_merge_ctrl;
     [GtkChild]
     unowned Gtk.Switch sw_tooltips_enabled;
     [GtkChild]
@@ -119,12 +138,456 @@ namespace Plank {
       var title = _("Preferences");
 
       prefs = controller.prefs;
+      init_language_tab ();
+      init_icon_selector ();
+      init_general_controls ();
+      btn_development_certificate.clicked.connect (show_development_certificate);
 
       init_dock_tab ();
       init_docklets_tab ();
       connect_signals ();
 
       notify["controller"].connect (controller_changed);
+    }
+
+
+
+
+
+
+    void reset_dejmon_settings () {
+      var dialog = new Gtk.MessageDialog (
+        this, Gtk.DialogFlags.MODAL, Gtk.MessageType.WARNING,
+        Gtk.ButtonsType.YES_NO, "%s",
+        _("Reset all dock settings, launchers and groups? A safety backup will be created."));
+
+      var response = dialog.run ();
+      dialog.destroy ();
+
+      if (response == Gtk.ResponseType.YES)
+        restart_dejmon_dock ("--reset-defaults");
+    }
+
+    void restart_dejmon_dock (string source) {
+      try {
+        var script = GLib.resources_lookup_data (
+          "/net/launchpad/plank/scripts/dejmon-backup.py",
+          GLib.ResourceLookupFlags.NONE);
+
+        string executable = FileUtils.read_link ("/proc/self/exe");
+
+        string[] command = {
+          "python3", "-c", (string) script.get_data (),
+          "restart", ((int) Posix.getpid ()).to_string (),
+          executable, source
+        };
+
+        Process.spawn_async (null, command, null,
+          SpawnFlags.SEARCH_PATH, null, null);
+
+        GLib.Application.get_default ().quit ();
+
+      } catch (Error e) {
+        var dialog = new Gtk.MessageDialog (
+          this, Gtk.DialogFlags.MODAL, Gtk.MessageType.ERROR,
+          Gtk.ButtonsType.OK, "%s", e.message);
+        dialog.run ();
+        dialog.destroy ();
+      }
+    }
+
+    void restore_dejmon_backup () {
+      var chooser = new Gtk.FileChooserDialog (
+        _("Restore backup"), this, Gtk.FileChooserAction.OPEN,
+        _("Cancel"), Gtk.ResponseType.CANCEL,
+        _("Open"), Gtk.ResponseType.ACCEPT);
+
+      var filter = new Gtk.FileFilter ();
+      filter.set_name ("ZIP");
+      filter.add_pattern ("*.zip");
+      chooser.add_filter (filter);
+
+      if (chooser.run () != Gtk.ResponseType.ACCEPT) {
+        chooser.destroy ();
+        return;
+      }
+
+      var filename = chooser.get_filename ();
+      chooser.destroy ();
+
+      try {
+        var script = GLib.resources_lookup_data (
+          "/net/launchpad/plank/scripts/dejmon-backup.py",
+          GLib.ResourceLookupFlags.NONE);
+
+        string[] command = {
+          "python3", "-c", (string) script.get_data (),
+          "validate", filename
+        };
+
+        string output;
+        string errors;
+        int status;
+
+        Process.spawn_sync (null, command, null,
+          SpawnFlags.SEARCH_PATH, null,
+          out output, out errors, out status);
+
+        Process.check_wait_status (status);
+
+      } catch (Error e) {
+        var error_dialog = new Gtk.MessageDialog (
+          this, Gtk.DialogFlags.MODAL, Gtk.MessageType.ERROR,
+          Gtk.ButtonsType.OK, "%s", _("Invalid backup"));
+        error_dialog.run ();
+        error_dialog.destroy ();
+        return;
+      }
+
+      var dialog = new Gtk.MessageDialog (
+        this, Gtk.DialogFlags.MODAL, Gtk.MessageType.QUESTION,
+        Gtk.ButtonsType.YES_NO, "%s",
+        _("Restore settings and restart the dock? A safety backup will be created."));
+
+      var response = dialog.run ();
+      dialog.destroy ();
+
+      if (response == Gtk.ResponseType.YES)
+        restart_dejmon_dock (filename);
+    }
+
+    void create_dejmon_backup () {
+      var chooser = new Gtk.FileChooserDialog (
+        _("Create backup"), this, Gtk.FileChooserAction.SAVE,
+        _("Cancel"), Gtk.ResponseType.CANCEL,
+        _("Save"), Gtk.ResponseType.ACCEPT);
+
+      chooser.set_do_overwrite_confirmation (true);
+      chooser.set_current_name ("Dejmon-Dock-" +
+        new DateTime.now_local ().format ("%Y%m%d-%H%M%S") + ".zip");
+
+      if (chooser.run () != Gtk.ResponseType.ACCEPT) {
+        chooser.destroy ();
+        return;
+      }
+
+      var filename = chooser.get_filename ();
+      chooser.destroy ();
+
+      string result;
+      var message_type = Gtk.MessageType.INFO;
+
+      try {
+        var script = GLib.resources_lookup_data (
+          "/net/launchpad/plank/scripts/dejmon-backup.py",
+          GLib.ResourceLookupFlags.NONE);
+
+        string[] command = {
+          "python3", "-c", (string) script.get_data (),
+          "backup", filename
+        };
+
+        string output;
+        string errors;
+        int status;
+
+        Process.spawn_sync (null, command, null,
+          SpawnFlags.SEARCH_PATH, null,
+          out output, out errors, out status);
+
+        Process.check_wait_status (status);
+        result = _("Backup created successfully") + "\n" + filename;
+      } catch (Error e) {
+        message_type = Gtk.MessageType.ERROR;
+        result = _("Backup failed") + "\n" + e.message;
+      }
+
+      var dialog = new Gtk.MessageDialog (
+        this, Gtk.DialogFlags.MODAL, message_type,
+        Gtk.ButtonsType.OK, "%s", result);
+      dialog.run ();
+      dialog.destroy ();
+    }
+
+    [GtkChild]
+    unowned Gtk.Button btn_development_certificate;
+
+    void show_development_certificate () {
+      var dialog = new Gtk.Dialog ();
+      dialog.set_title (_("Development certificate"));
+      dialog.set_transient_for (this);
+      dialog.set_modal (true);
+      dialog.set_destroy_with_parent (true);
+      dialog.set_position (Gtk.WindowPosition.CENTER_ON_PARENT);
+
+      try {
+        var pixbuf = new Gdk.Pixbuf.from_resource_at_scale (
+          "/net/launchpad/plank/images/dejmon-development-certificate.png",
+          1050, 700, true);
+        var image = new Gtk.Image.from_pixbuf (pixbuf);
+        dialog.get_content_area ().pack_start (image, true, true, 0);
+      } catch (GLib.Error e) {
+        dialog.get_content_area ().add (new Gtk.Label (e.message));
+      }
+
+      dialog.add_button (_("Close"), Gtk.ResponseType.CLOSE);
+      dialog.response.connect (() => dialog.destroy ());
+      dialog.show_all ();
+    }
+
+    void init_general_controls () {
+      var label = new Gtk.Label (_("Show Dejmon Dock icon"));
+      label.halign = Gtk.Align.START;
+
+      var toggle = new Gtk.Switch ();
+      toggle.halign = Gtk.Align.START;
+      toggle.active = prefs.ShowDockItem;
+
+      var position_label = new Gtk.Label (_("Main icon position"));
+      position_label.halign = Gtk.Align.START;
+
+      var position = new Gtk.ComboBoxText ();
+      position.append ("first", _("Beginning of dock"));
+      position.append ("last", _("End of dock"));
+      position.active_id = prefs.DockItemFirst ? "first" : "last";
+      position.sensitive = prefs.ShowDockItem;
+
+      toggle.notify["active"].connect (() => {
+        prefs.ShowDockItem = toggle.active;
+        position.sensitive = toggle.active;
+      });
+
+      position.changed.connect (() => {
+        prefs.DockItemFirst = position.active_id == "first";
+      });
+
+      grid_general.attach (label, 0, 1, 1, 1);
+      grid_general.attach (toggle, 1, 1, 1, 1);
+      grid_general.attach (position_label, 0, 2, 1, 1);
+      grid_general.attach (position, 1, 2, 1, 1);
+
+      var separator = new Gtk.Separator (Gtk.Orientation.HORIZONTAL);
+      grid_general.attach (separator, 0, 3, 2, 1);
+
+      var backup_button = new Gtk.Button.with_label (_("Create backup"));
+      backup_button.clicked.connect (() => create_dejmon_backup ());
+      grid_general.attach (backup_button, 0, 4, 2, 1);
+
+
+      var restore_button = new Gtk.Button.with_label (_("Restore backup"));
+      restore_button.clicked.connect (() => restore_dejmon_backup ());
+      grid_general.attach (restore_button, 0, 5, 2, 1);
+
+      var restart_button = new Gtk.Button.with_label (_("Restart dock"));
+      restart_button.clicked.connect (() => restart_dejmon_dock (""));
+      grid_general.attach (restart_button, 0, 6, 2, 1);
+
+
+      var reset_button = new Gtk.Button.with_label (_("Restore default settings"));
+      reset_button.clicked.connect (() => reset_dejmon_settings ());
+      grid_general.attach (reset_button, 0, 7, 2, 1);
+
+      var autostart_label = new Gtk.Label (_("Start automatically after login"));
+      autostart_label.halign = Gtk.Align.START;
+
+      var autostart_switch = new Gtk.Switch ();
+      autostart_switch.halign = Gtk.Align.START;
+
+      var autostart_file = Path.build_filename (
+        Environment.get_user_config_dir (), "autostart",
+        "dejmon-dock.desktop");
+
+      autostart_switch.active = FileUtils.test (
+        autostart_file, FileTest.EXISTS);
+
+      autostart_switch.notify["active"].connect (() => {
+        try {
+          if (autostart_switch.active) {
+            var executable = FileUtils.read_link ("/proc/self/exe");
+
+            string command = "\"" + executable + "\"";
+            string[] variables = {
+              "GSETTINGS_SCHEMA_DIR",
+              "DEJMON_LOCALEDIR",
+              "PLANK_DOCKLET_DIRS"
+            };
+
+            foreach (var variable in variables) {
+              var value = Environment.get_variable (variable);
+              if (value != null)
+                command = "\"" + variable + "=" + value + "\" " + command;
+            }
+
+            var entry = new KeyFile ();
+            entry.set_string ("Desktop Entry", "Type", "Application");
+            entry.set_string ("Desktop Entry", "Name", "Dejmon Dock");
+            entry.set_string ("Desktop Entry", "Exec",
+              "/usr/bin/env " + command);
+            entry.set_boolean ("Desktop Entry", "Terminal", false);
+            entry.set_boolean ("Desktop Entry",
+              "X-GNOME-Autostart-enabled", true);
+
+            DirUtils.create_with_parents (
+              Path.get_dirname (autostart_file), 0700);
+
+            FileUtils.set_contents (autostart_file, entry.to_data ());
+
+          } else if (FileUtils.test (autostart_file, FileTest.EXISTS)) {
+            File.new_for_path (autostart_file).delete ();
+          }
+        } catch (Error e) {
+          var dialog = new Gtk.MessageDialog (
+            this, Gtk.DialogFlags.MODAL, Gtk.MessageType.ERROR,
+            Gtk.ButtonsType.OK, "%s", e.message);
+          dialog.run ();
+          dialog.destroy ();
+        }
+      });
+
+      grid_general.attach (autostart_label, 0, 8, 1, 1);
+      grid_general.attach (autostart_switch, 1, 8, 1, 1);
+
+      grid_general.show_all ();
+    }
+
+    void init_icon_selector () {
+      dock_icon_settings = create_settings ("net.launchpad.plank");
+
+      var frame = new Gtk.Frame (_("Dejmon Dock icon"));
+      var grid = new Gtk.Grid ();
+      grid.column_spacing = 12;
+      grid.row_spacing = 8;
+      grid.border_width = 8;
+      grid.column_homogeneous = true;
+
+      Gtk.RadioButton? first = null;
+
+      for (int i = 1; i <= 8; i++) {
+        int number = i;
+        var button = new Gtk.RadioButton.from_widget (first);
+
+        if (first == null)
+          first = button;
+
+        button.set_mode (false);
+
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
+        var image = new Gtk.Image.from_pixbuf (
+          DrawingService.load_icon (
+            PlankDockItem.icon_uri (number), 64, 64));
+
+        box.pack_start (image, false, false, 0);
+        box.pack_start (new Gtk.Label (
+          number.to_string ()), false, false, 0);
+
+        button.add (box);
+        button.active = number == dock_icon_settings.get_int ("dock-icon");
+
+        button.toggled.connect (() => {
+          if (button.active) {
+            PlankDockItem.get_instance ().apply_dejmon_icon (number);
+            dock_icon_settings.set_int ("dock-icon", number);
+            controller.window.queue_draw ();
+          }
+        });
+
+        grid.attach (button, (i - 1) % 4, (i - 1) / 4, 1, 1);
+      }
+
+      frame.add (grid);
+      grid_appearance.attach (frame, 0, 10, 4, 1);
+      frame.show_all ();
+    }
+
+    void init_language_tab () {
+      language_settings = create_settings ("net.launchpad.plank");
+      cb_language.append ("system", _("System default"));
+      cb_language.append ("id", "Bahasa Indonesia");
+      cb_language.append ("ms", "Bahasa Melayu");
+      cb_language.append ("bs", "Bosanski");
+      cb_language.append ("ca", "Català");
+      cb_language.append ("da", "Dansk");
+      cb_language.append ("de", "Deutsch");
+      cb_language.append ("et", "Eesti");
+      cb_language.append ("en", "English");
+      cb_language.append ("en_AU", "English (Australia)");
+      cb_language.append ("en_CA", "English (Canada)");
+      cb_language.append ("en_GB", "English (UK)");
+      cb_language.append ("es", "Español");
+      cb_language.append ("eo", "Esperanto");
+      cb_language.append ("eu", "Euskara");
+      cb_language.append ("fil", "Filipino");
+      cb_language.append ("fr", "Français");
+      cb_language.append ("ga", "Gaeilge");
+      cb_language.append ("gl", "Galego");
+      cb_language.append ("gd", "Gàidhlig");
+      cb_language.append ("hr", "Hrvatski");
+      cb_language.append ("it", "Italiano");
+      cb_language.append ("sw", "Kiswahili");
+      cb_language.append ("ku", "Kurdî");
+      cb_language.append ("lv", "Latviešu");
+      cb_language.append ("lt", "Lietuvių");
+      cb_language.append ("hu", "Magyar");
+      cb_language.append ("nl", "Nederlands");
+      cb_language.append ("nb", "Norsk bokmål");
+      cb_language.append ("nn", "Norsk nynorsk");
+      cb_language.append ("uz", "Oʻzbekcha");
+      cb_language.append ("pl", "Polski");
+      cb_language.append ("pt", "Português");
+      cb_language.append ("pt_BR", "Português (Brasil)");
+      cb_language.append ("ro", "Română");
+      cb_language.append ("sq", "Shqip");
+      cb_language.append ("sk", "Slovenčina");
+      cb_language.append ("sl", "Slovenščina");
+      cb_language.append ("sr_CS", "Srpski (CS)");
+      cb_language.append ("fi", "Suomi");
+      cb_language.append ("sv", "Svenska");
+      cb_language.append ("kab", "Taqbaylit");
+      cb_language.append ("vi", "Tiếng Việt");
+      cb_language.append ("tr", "Türkçe");
+      cb_language.append ("sma", "Åarjelsaemien");
+      cb_language.append ("cs", "Čeština");
+      cb_language.append ("szl", "Ślōnskŏ");
+      cb_language.append ("el", "Ελληνικά");
+      cb_language.append ("be", "Беларуская");
+      cb_language.append ("bg", "Български");
+      cb_language.append ("ru", "Русский");
+      cb_language.append ("sr", "Српски");
+      cb_language.append ("uk", "Українська");
+      cb_language.append ("he", "עברית");
+      cb_language.append ("ur", "اردو");
+      cb_language.append ("ar", "العربية");
+      cb_language.append ("fa", "فارسی");
+      cb_language.append ("ckb", "کوردی");
+      cb_language.append ("ne", "नेपाली");
+      cb_language.append ("mr", "मराठी");
+      cb_language.append ("hi", "हिन्दी");
+      cb_language.append ("bn", "বাংলা");
+      cb_language.append ("pa", "ਪੰਜਾਬੀ");
+      cb_language.append ("ta", "தமிழ்");
+      cb_language.append ("te", "తెలుగు");
+      cb_language.append ("ml", "മലയാളം");
+      cb_language.append ("th", "ไทย");
+      cb_language.append ("ka", "ქართული");
+      cb_language.append ("am", "አማርኛ");
+      cb_language.append ("ja", "日本語");
+      cb_language.append ("zh_CN", "简体中文");
+      cb_language.append ("zh_TW", "繁體中文");
+      cb_language.append ("ko", "한국어");
+      if (!cb_language.set_active_id (language_settings.get_string ("language")))
+        cb_language.set_active_id ("system");
+      cb_language.changed.connect (() => {
+        var selected = cb_language.get_active_id ();
+        if (selected != null && language_settings.set_string ("language", selected)) {
+          GLib.Settings.sync ();
+          var dialog = new Gtk.MessageDialog (
+            this, Gtk.DialogFlags.MODAL,
+            Gtk.MessageType.INFO, Gtk.ButtonsType.OK,
+            _("The language change will take effect after restarting Dejmon Dock."));
+          dialog.run ();
+          dialog.destroy ();
+        }
+      });
     }
 
     void controller_changed () {
@@ -171,6 +634,14 @@ namespace Plank {
         sw_hide.set_active (hide_none);
         if (!hide_none)
           cb_hidemode.active_id = ((int) prefs.HideMode).to_string ();
+        break;
+
+      case "GroupMerge":
+        sw_group_merge.set_active (prefs.GroupMerge);
+        sw_group_merge_ctrl.sensitive = prefs.GroupMerge;
+        break;
+      case "GroupMergeCtrl":
+        sw_group_merge_ctrl.set_active (prefs.GroupMergeCtrl);
         break;
       case "LockItems":
         sw_lock_items.set_active (prefs.LockItems);
@@ -321,6 +792,16 @@ namespace Plank {
 
     void show_unpinned_toggled (GLib.Object widget, ParamSpec param) {
       prefs.PinnedOnly = !((Gtk.Switch) widget).get_active ();
+    }
+
+
+    void group_merge_toggled (GLib.Object widget, ParamSpec param) {
+      prefs.GroupMerge = sw_group_merge.get_active ();
+      sw_group_merge_ctrl.sensitive = prefs.GroupMerge;
+    }
+
+    void group_merge_ctrl_toggled (GLib.Object widget, ParamSpec param) {
+      prefs.GroupMergeCtrl = sw_group_merge_ctrl.get_active ();
     }
 
     void lock_items_toggled (GLib.Object widget, ParamSpec param) {
@@ -478,6 +959,8 @@ namespace Plank {
       sw_monitor_only.notify["active"].connect (monitor_only_toggled);
       sw_show_unpinned.notify["active"].connect (show_unpinned_toggled);
       sw_lock_items.notify["active"].connect (lock_items_toggled);
+      sw_group_merge.notify["active"].connect (group_merge_toggled);
+      sw_group_merge_ctrl.notify["active"].connect (group_merge_ctrl_toggled);
       sw_tooltips_enabled.notify["active"].connect (tooltips_enabled_toggled);
       sw_previews_enabled.notify["active"].connect (previews_enabled_toggled);
       adj_preview_delay.value_changed.connect (preview_delay_changed);
@@ -516,6 +999,8 @@ namespace Plank {
       sw_monitor_only.notify["active"].disconnect (monitor_only_toggled);
       sw_show_unpinned.notify["active"].disconnect (show_unpinned_toggled);
       sw_lock_items.notify["active"].disconnect (lock_items_toggled);
+      sw_group_merge.notify["active"].disconnect (group_merge_toggled);
+      sw_group_merge_ctrl.notify["active"].disconnect (group_merge_ctrl_toggled);
       sw_tooltips_enabled.notify["active"].disconnect (tooltips_enabled_toggled);
       sw_previews_enabled.notify["active"].disconnect (previews_enabled_toggled);
       adj_preview_delay.value_changed.disconnect (preview_delay_changed);
@@ -575,6 +1060,9 @@ namespace Plank {
       sw_monitor_only.set_active (prefs.RestrictToMonitor);
       sw_show_unpinned.set_active (!prefs.PinnedOnly);
       sw_lock_items.set_active (prefs.LockItems);
+      sw_group_merge.set_active (prefs.GroupMerge);
+      sw_group_merge_ctrl.set_active (prefs.GroupMergeCtrl);
+      sw_group_merge_ctrl.sensitive = prefs.GroupMerge;
       sw_tooltips_enabled.set_active (prefs.TooltipsEnabled);
       sw_previews_enabled.set_active (prefs.PreviewsEnabled);
       adj_preview_delay.value = prefs.PreviewDelay;

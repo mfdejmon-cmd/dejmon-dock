@@ -24,6 +24,31 @@ namespace Plank {
   public class PlankDockItem : DockItem {
     static PlankDockItem? instance;
 
+    GLib.Settings icon_settings;
+
+    public static string icon_uri (int number) {
+      return "resource:///net/launchpad/plank/icons/dejmon/dejmon-dock-%d.png".printf (number);
+    }
+
+    void update_dejmon_icon () {
+      apply_dejmon_icon (icon_settings.get_int ("dock-icon"));
+    }
+
+    public void apply_dejmon_icon (int number) {
+      if (Icon == icon_uri (number) && ForcePixbuf != null)
+        return;
+
+      try {
+        ForcePixbuf = new Gdk.Pixbuf.from_resource (
+          "/net/launchpad/plank/icons/dejmon/dejmon-dock-%d.png".printf (number));
+        Icon = icon_uri (number);
+        reset_icon_buffer ();
+      } catch (Error e) {
+        warning ("Dejmon Dock icon: %s", e.message);
+      }
+    }
+
+
     public static unowned PlankDockItem get_instance () {
       if (instance == null)
         instance = new PlankDockItem ();
@@ -32,13 +57,18 @@ namespace Plank {
     }
 
     PlankDockItem () {
-      GLib.Object (Prefs : new DockItemPreferences (), Text: "Plank", Icon: "plank");
+      GLib.Object (Prefs : new DockItemPreferences (), Text: "Dejmon Dock");
     }
 
     construct
     {
       // if plank is pinned indicate that it is running while it isnt user-visible
       Indicator = IndicatorState.SINGLE;
+
+      icon_settings = create_settings ("net.launchpad.plank");
+      update_dejmon_icon ();
+      icon_settings.changed["dock-icon"].connect (update_dejmon_icon);
+
     }
 
     /**
@@ -75,6 +105,19 @@ namespace Plank {
 
       item = create_menu_item (_("_Preferences"), "preferences-system");
       item.activate.connect (() => Application.get_default ().activate_action ("preferences", null));
+      items.add (item);
+
+
+      item = create_menu_item (_("Add application"), "list-add");
+      item.activate.connect (() => Application.get_default ().activate_action ("application-picker", null));
+      items.add (item);
+
+      item = create_menu_item (_("Group Manager"), "folder");
+      item.activate.connect (() => Application.get_default ().activate_action ("group-manager", null));
+      items.add (item);
+
+      item = create_menu_item (_("Docklet Manager"), "application-x-addon");
+      item.activate.connect (() => Application.get_default ().activate_action ("docklet-manager", null));
       items.add (item);
 
       item = create_menu_item (_("_About"), "help-about");

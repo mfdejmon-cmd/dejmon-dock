@@ -67,6 +67,7 @@ namespace Plank {
     Gdk.Window? proxy_window = null;
 
     bool drag_canceled = false;
+    bool grouping_hover = false;
     bool drag_known = false;
     bool drag_data_requested = false;
     uint marker = 0U;
@@ -292,8 +293,216 @@ namespace Plank {
       Gdk.drag_status (context, Gdk.DragAction.COPY, time_);
     }
 
+
+    File groups_root () {
+      return File.new_for_path (Path.build_filename (
+        Environment.get_user_config_dir (), "dejmon-dock", "groups"));
+    }
+
+    bool is_group (DockItem item) {
+      if (!(item is FileDockItem))
+        return false;
+
+      var file = File.new_for_uri (item.Launcher);
+      var parent = file.get_parent ();
+
+      return parent != null && parent.equal (groups_root ())
+        && file.query_file_type (0) == FileType.DIRECTORY;
+    }
+
+    bool is_groupable_app (DockItem item) {
+      return item is ApplicationDockItem
+        && !(item is TransientDockItem)
+        && item.Launcher.has_prefix ("file://")
+        && item.Launcher.has_suffix (".desktop")
+        && File.new_for_uri (item.Launcher).query_exists ();
+    }
+
+    bool grouping_enabled () {
+      if (!controller.prefs.GroupMerge || controller.prefs.LockItems)
+        return false;
+
+      if (!controller.prefs.GroupMergeCtrl)
+        return true;
+
+      Gdk.ModifierType mod;
+      double[] axes = {};
+
+      controller.window.get_display ()
+        .get_default_seat ()
+        .get_pointer ()
+        .get_state (controller.window.get_window (), axes, out mod);
+
+      return (mod & Gdk.ModifierType.CONTROL_MASK) != 0;
+    }
+
+    bool can_group_at (DockItem? target, int x, int y) {
+      if (!grouping_enabled () || DragItem == null || target == null
+          || DragItem == target || !is_groupable_app (DragItem)
+          || DragItem.Container != target.Container)
+        return false;
+
+      if (!(target.Container is DefaultApplicationDockItemProvider))
+        return false;
+
+      if (!is_group (target) && !is_groupable_app (target))
+        return false;
+
+      var rect = controller.position_manager
+        .get_hover_region_for_element (target);
+
+      bool horizontal =
+        controller.position_manager.Position == Gtk.PositionType.TOP
+        || controller.position_manager.Position == Gtk.PositionType.BOTTOM;
+
+      if (horizontal)
+        return x >= rect.x + rect.width / 4
+          && x < rect.x + rect.width * 3 / 4
+          && y >= rect.y && y < rect.y + rect.height;
+
+      return y >= rect.y + rect.height / 4
+        && y < rect.y + rect.height * 3 / 4
+        && x >= rect.x && x < rect.x + rect.width;
+    }
+
+    void grouping_error (string message) {
+      var dialog = new Gtk.MessageDialog (
+        controller.window, Gtk.DialogFlags.MODAL,
+        Gtk.MessageType.ERROR, Gtk.ButtonsType.OK,
+        "%s", message);
+
+      dialog.run ();
+      dialog.destroy ();
+    }
+
+    void merge_items (DockItem source, DockItem target) {
+      var provider = source.Container as DefaultApplicationDockItemProvider;
+
+      if (provider == null || target.Container != provider
+          || !is_groupable_app (source))
+        return;
+
+      var source_file = File.new_for_uri (source.Launcher);
+
+      if (is_group (target)) {
+        var group = File.new_for_uri (target.Launcher);
+
+        try {
+          source_file.copy (
+            group.get_child (source_file.get_basename ()),
+            FileCopyFlags.NONE);
+
+          provider.pin_item (source);
+        } catch (Error e) {
+          grouping_error (e.message);
+        }
+
+        return;
+      }
+
+      if (!is_groupable_app (target))
+        return;
+
+      var dialog = new Gtk.Dialog.with_buttons (
+        _("Create group"), controller.window,
+        Gtk.DialogFlags.MODAL,
+        _("Cancel"), Gtk.ResponseType.CANCEL,
+        _("Create"), Gtk.ResponseType.OK);
+
+      var area = dialog.get_content_area ();
+      area.border_width = 12;
+
+      var entry = new Gtk.Entry ();
+      entry.placeholder_text = _("Group name");
+      entry.activates_default = true;
+      area.pack_start (entry, false, false, 8);
+
+      dialog.set_default_response (Gtk.ResponseType.OK);
+      dialog.show_all ();
+
+      bool accepted = dialog.run () == Gtk.ResponseType.OK;
+      var name = entry.text.strip ();
+      dialog.destroy ();
+
+      if (!accepted)
+        return;
+
+      if (name == "" || name == "." || name == ".."
+          || name.contains ("/")) {
+        grouping_error (_("Invalid group name"));
+        return;
+      }
+
+      var root = groups_root ();
+      var group = root.get_child (name);
+      var target_file = File.new_for_uri (target.Launcher);
+
+      var first = group.get_child (source_file.get_basename ());
+      var second = group.get_child (target_file.get_basename ());
+
+      bool created = false;
+      bool copied_first = false;
+      bool copied_second = false;
+
+      try {
+        if (!root.query_exists ())
+          root.make_directory_with_parents ();
+
+        group.make_directory ();
+        created = true;
+
+        source_file.copy (first, FileCopyFlags.NONE);
+        copied_first = true;
+
+        target_file.copy (second, FileCopyFlags.NONE);
+        copied_second = true;
+
+        if (provider.add_item_with_uri (group.get_uri (), target)) {
+          provider.pin_item (source);
+          provider.pin_item (target);
+          return;
+        }
+
+        grouping_error (_("Unable to add group to dock"));
+
+      } catch (Error e) {
+        grouping_error (e.message);
+      }
+
+      try {
+        if (copied_first)
+          first.delete ();
+        if (copied_second)
+          second.delete ();
+        if (created)
+          group.delete ();
+      } catch (Error e) {
+        warning ("%s", e.message);
+      }
+    }
+
     [CCode (instance_pos = -1)]
     bool drag_drop (Gtk.Widget w, Gdk.DragContext context, int x, int y, uint time_) {
+      if (InternalDragActive && DragItem != null) {
+        controller.window.update_hovered (x, y);
+
+        DockItem? target = controller.window.HoveredItem;
+
+        if (can_group_at (target, x, y)) {
+          DockItem source = DragItem;
+          drag_canceled = true;
+
+          Gtk.drag_finish (context, true, false, time_);
+
+          Idle.add (() => {
+            merge_items (source, target);
+            return false;
+          });
+
+          return true;
+        }
+      }
+
       Gtk.drag_finish (context, true, false, time_);
 
       if (drag_hover_timer_id > 0U) {
@@ -327,7 +536,8 @@ namespace Plank {
         drag_item_redraw_handler_id = 0UL;
       }
 
-      if (!drag_canceled && DragItem != null) {
+      if (!drag_canceled && !grouping_hover
+          && !grouping_enabled () && DragItem != null) {
         hide_manager.update_hovered ();
         if (!hide_manager.Hovered) {
           if (DragItem.can_be_removed ()) {
@@ -356,6 +566,7 @@ namespace Plank {
       }
 
       InternalDragActive = false;
+      grouping_hover = false;
       DragItem = null;
 
       controller.window.notify["HoveredItem"].disconnect (hovered_item_changed);
@@ -480,7 +691,27 @@ namespace Plank {
 
       controller.renderer.update_local_cursor (x, y);
       hide_manager.update_hovered_with_coords (x, y);
+
+      grouping_hover = InternalDragActive && grouping_enabled ();
       window.update_hovered (x, y);
+
+      if (InternalDragActive) {
+        var target = window.HoveredItem;
+
+        if (can_group_at (target, x, y)) {
+          int hx, hy;
+          controller.position_manager.get_hover_position (
+            target, out hx, out hy);
+
+          controller.hover.set_text (_("Drop to group applications"));
+          controller.hover.show_at (
+            hx, hy, controller.position_manager.Position);
+        } else {
+          controller.hover.hide ();
+
+          // Keep icons stationary while grouping.
+        }
+      }
 
       return true;
     }
@@ -488,7 +719,9 @@ namespace Plank {
     void hovered_item_changed () {
       unowned DockItem hovered_item = controller.window.HoveredItem;
 
-      if (InternalDragActive && DragItem != null && hovered_item != null
+      if (!grouping_hover && !grouping_enabled ()
+          && InternalDragActive
+          && DragItem != null && hovered_item != null
           && DragItem != hovered_item
           && DragItem.Container == hovered_item.Container) {
         DragItem.Container.move_to (DragItem, hovered_item);

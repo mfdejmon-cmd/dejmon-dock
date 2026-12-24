@@ -846,3 +846,184 @@ msgstr "Předvolby"
 
 #~ msgid "The Plank Reloaded Developers"
 #~ msgstr "Vývojáři Plank Reloaded"
+
+msgid "General"
+msgstr "Obecné"
+
+msgid "Application language:"
+msgstr "Jazyk aplikace:"
+
+msgid "System default"
+msgstr "Podle systému"
+
+msgid "The language change will take effect after restarting Dejmon Dock."
+msgstr "Změna jazyka se projeví po restartování aplikace Dejmon Dock."
+
+msgid "Docklet Manager"
+msgstr "Správa doplňků"
+
+msgid "Installed docklets"
+msgstr "Nainstalované doplňky"
+
+msgid "Add to dock"
+msgstr "Přidat do docku"
+
+msgid "Remove from dock"
+msgstr "Odebrat z docku"
+
+msgid "Close"
+msgstr "Zavřít"
+
+msgid "Add application"
+msgstr "Přidat aplikaci"
+
+msgid "Search applications"
+msgstr "Vyhledat aplikaci"
+
+msgid "Open desktop launcher"
+msgstr "Načíst vlastní spouštěč"
+
+msgid "Cancel"
+msgstr "Zrušit"
+
+msgid "Open"
+msgstr "Otevřít"
+
+
+msgid "Group Manager"
+msgstr "Správa skupin"
+
+
+msgid "Application groups"
+msgstr "Skupiny aplikací"
+
+
+msgid "Open group"
+msgstr "Otevřít skupinu"
+
+
+msgid "Create group"
+msgstr "Vytvořit skupinu"
+
+
+msgid "Group name"
+msgstr "Název skupiny"
+
+
+msgid "Create"
+msgstr "Vytvořit"
+
+
+msgid "Edit group"
+msgstr "Upravit obsah"
+
+
+msgid "Add to group"
+msgstr "Přidat do skupiny"
+
+
+msgid "Remove from group"
+msgstr "Odebrat ze skupiny"
+
+
+msgid "Allow grouping"
+msgstr "Povolit slučování do skupin"
+
+
+msgid "Require Ctrl key"
+msgstr "Vyžadovat klávesu Ctrl"
+
+
+msgid "Invalid group name"
+msgstr "Neplatný název skupiny"
+
+
+msgid "Unable to add group to dock"
+msgstr "Skupinu nelze přidat do docku"
+
+
+msgid "Drop to group applications"
+msgstr "Uvolněním sloučíte aplikace"
+
+
+msgid "Extract application from group"
+msgstr "Vyjmout aplikaci ze skupiny"
+
+
+msgid "Dissolve group"
+msgstr "Rozpustit skupinu"
+
+
+msgid "Unable to restore application to dock"
+msgstr "Aplikaci nelze vrátit do docku"
+
+
+msgid "Restore all applications as separate dock icons?"
+msgstr "Vrátit všechny aplikace do docku jako samostatné ikony?"
+
+
+msgid "Dejmon Dock icon"
+msgstr "Ikona Dejmon Docku"
+
+
+msgid "Show Dejmon Dock icon"
+msgstr "Zobrazovat ikonu Dejmon Docku"
+
+
+msgid "Main icon position"
+msgstr "Umístění hlavní ikony"
+
+
+msgid "Beginning of dock"
+msgstr "Na začátku docku"
+
+
+msgid "End of dock"
+msgstr "Na konci docku"
+
+
+msgid "Create backup"
+msgstr "Vytvořit zálohu"
+
+
+msgid "Backup created successfully"
+msgstr "Záloha byla úspěšně vytvořena"
+
+
+msgid "Backup failed"
+msgstr "Vytvoření zálohy selhalo"
+
+
+msgid "Save"
+msgstr "Uložit"
+
+
+msgid "Restore backup"
+msgstr "Obnovit zálohu"
+
+
+msgid "Restart dock"
+msgstr "Restartovat dock"
+
+
+msgid "Invalid backup"
+msgstr "Neplatná nebo poškozená záloha"
+
+
+msgid "Restore settings and restart the dock? A safety backup will be created."
+msgstr "Obnovit nastavení a restartovat dock? Bude vytvořena bezpečnostní záloha."
+
+
+msgid "Restore default settings"
+msgstr "Obnovit výchozí nastavení"
+
+
+msgid "Start automatically after login"
+msgstr "Automaticky spouštět po přihlášení"
+
+
+msgid "Reset all dock settings, launchers and groups? A safety backup will be created."
+msgstr "Obnovit výchozí nastavení docku, spouštěčů a skupin? Bude vytvořena bezpečnostní záloha."
+
+msgid "Development certificate"
+msgstr "Certifikát vývoje"

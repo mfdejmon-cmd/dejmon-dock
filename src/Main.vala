@@ -20,8 +20,15 @@
 
 namespace Plank {
   public static int main (string[] argv) {
+    var language_settings = create_settings ("net.launchpad.plank");
+    var language = language_settings.get_string ("language");
+
+    if (language != "system" && language != "") {
+      Environment.set_variable ("LANGUAGE", language, true);
+    }
+
     Intl.setlocale (LocaleCategory.ALL, "");
-    Intl.bindtextdomain (Build.GETTEXT_PACKAGE, Build.DATADIR + "/locale");
+    Intl.bindtextdomain (Build.GETTEXT_PACKAGE, Environment.get_variable ("DEJMON_LOCALEDIR") ?? (Build.DATADIR + "/locale"));
     Intl.bind_textdomain_codeset (Build.GETTEXT_PACKAGE, "UTF-8");
     Intl.textdomain (Build.GETTEXT_PACKAGE);
 
@@ -33,6 +40,7 @@ namespace Plank {
   public class Main : AbstractMain {
     public Main () {
       var authors = new string[] {
+        "Miroslav Fotyi – Dejmon (Dejmon Software Development)",
         "Josh Ellithorpe <quest@mac.com>",
         "Robert Dyer <psybers@gmail.com>",
         "Rico Tzschichholz <ricotz@ubuntu.com>",
@@ -56,7 +64,7 @@ namespace Plank {
               build_version: Build.VERSION,
               build_version_info: Build.VERSION_INFO,
 
-              program_name: "Plank Reloaded",
+              program_name: "Dejmon Dock",
               exec_name: "plank",
 
               app_copyright: "2011-2026",

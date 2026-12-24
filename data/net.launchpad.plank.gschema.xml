@@ -32,7 +32,18 @@
 	<schema id="net.launchpad.plank" path="/net/launchpad/plank/" gettext-domain="plank-reloaded">
 		<child name="docks" schema="net.launchpad.plank.dock.settings"/>
 
-		<key name="enabled-docks" type="as">
+		<key name="dock-icon" type="i">
+      <range min="1" max="8"/>
+      <default>8</default>
+      <summary>Dejmon Dock icon</summary>
+    </key>
+    <key name="language" type="s">
+                        <default>'system'</default>
+                        <summary>Application language</summary>
+                        <description>Preferred language of Dejmon Dock.</description>
+                </key>
+
+                <key name="enabled-docks" type="as">
 			<default>['dock1']</default>
 			<summary>Array of names of active/enabled docks</summary>
 			<description>Contains the names of docks which are created and loaded on start up</description>
@@ -103,7 +114,16 @@
 			<summary>The alignment of dock items</summary>
 			<description>Possible values are "fill", "start", "end", and "center".</description>
 		</key>
-		<key name="lock-items" type="b">
+
+                <key name="group-merge" type="b">
+                        <default>true</default>
+                        <summary>Allow grouping</summary>
+                </key>
+                <key name="group-merge-ctrl" type="b">
+                        <default>true</default>
+                        <summary>Require Ctrl key for grouping</summary>
+                </key>
+                <key name="lock-items" type="b">
 			<default>false</default>
 			<summary>Lock dock items</summary>
 			<description>If true, prevent drag'n'drop actions and lock dock items in place.</description>
@@ -172,8 +192,12 @@
 			<summary>Show window previews when items are hovered</summary>
 			<description>If true, hovering an application's dock item shows previews of its windows instead of a tooltip.</description>
 		</key>
-		<key name="show-dock-item" type="b">
-			<default>false</default>
+		<key name="dock-item-first" type="b">
+      <default>false</default>
+      <summary>Place the main dock icon first</summary>
+    </key>
+    <key name="show-dock-item" type="b">
+			<default>true</default>
 			<summary>Show the item for the dock itself</summary>
 			<description>If true, show the Plank dock item.</description>
 		</key>
