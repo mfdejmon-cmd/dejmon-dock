@@ -1,3 +1,4 @@
+// Modified for Dejmon Dock by Miroslav Fotyi (Dejmon). Modifications released 2026-12-24; attribution updated 2026-12-27.
 //
 // Copyright (C) 2011 Robert Dyer, Rico Tzschichholz
 //

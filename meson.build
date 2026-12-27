@@ -1,8 +1,9 @@
+# Modified for Dejmon Dock by Miroslav Fotyi (Dejmon). Modifications released 2026-12-24; attribution updated 2026-12-27.
 project(
   'plank-reloaded',
   'c',
   'vala',
-  version: '1.0.0',
+  version: '1.0.1',
   meson_version: '>= 0.59.0',
   license: 'GPL3',
 )

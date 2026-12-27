@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$(realpath "$0")")"
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 ARCH="amd64"
 PREFIX="/opt/dejmon-dock"
 OUT="${1:-$PWD/dist}"
@@ -79,25 +79,12 @@ done
 
 DOC="$PKG/usr/share/doc/dejmon-dock"
 
-cp COPYING COPYING.LGPL2.1 \
+cp COPYING COPYING.LGPL2.1 AUTHORS COPYRIGHT LICENSES.md \
     README.md README.cs.md README.upstream.md \
     INSTALACE.md PRIRUCKA.md USER-GUIDE.md \
     CHANGELOG.md AUTHORS.md BUILD.md "$DOC/"
 
-cat > "$DOC/copyright" <<'COPYRIGHT'
-Dejmon Dock
-Copyright 2026 Miroslav Fotyi - Dejmon
-Dejmon Software Development
-
-Based on Plank Reloaded and the original Plank project.
-Original copyright notices are retained.
-
-Upstream:
-https://github.com/zquestz/plank-reloaded
-
-Applicable licenses: GPL-3.0 and LGPL-2.1.
-See COPYING, COPYING.LGPL2.1 and original source headers.
-COPYRIGHT
+cp DEBIAN/copyright "$DOC/copyright"
 
 desktop-file-validate \
     "$PKG/usr/share/applications/dejmon-dock.desktop"
